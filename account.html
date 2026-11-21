@@ -8,7 +8,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <style>.inp{width:100%;background:#fff;border:1px solid #C2E7CB;border-radius:.75rem;padding:.75rem;font-size:.875rem;color:#000}.inp:focus{outline:none;border-color:#52B771}.btn{width:100%;background:#52B771;color:#fff;font-weight:700;padding:.85rem;border-radius:1rem;font-size:.875rem}.btn:hover{background:#3D9457}</style>
+    <style>.inp{width:100%;background:#fff;border:1px solid #C2E7CB;border-radius:.75rem;padding:.75rem;font-size:.875rem;color:#000}.inp:focus{outline:none;border-color:#52B771}.btn{width:100%;background:#52B771;color:#fff;font-weight:700;padding:.85rem;border-radius:1rem;font-size:.875rem}.btn:hover{background:#3D9457}.inp-err{border-color:#ef4444!important;background:#fef2f2}</style>
 </head>
 <body class="bg-[#F8FAF8] min-h-screen text-gray-800">
     <div class="max-w-3xl mx-auto px-5 py-10">
@@ -23,19 +23,19 @@
                 <button id="tabLogin" onclick="showTab('login')" class="w-1/2 pb-3 font-semibold text-sm border-b-2">Anmelden</button>
                 <button id="tabRegister" onclick="showTab('register')" class="w-1/2 pb-3 font-semibold text-sm border-b-2">Registrieren</button>
             </div>
-            <form id="loginForm" onsubmit="doLogin(event)" class="space-y-3">
+            <form id="loginForm" onsubmit="doLogin(event)" class="space-y-3" novalidate>
                 <input type="email" id="lgEmail" required placeholder="E-Mail" class="inp">
                 <input type="password" id="lgPass" required placeholder="Passwort" class="inp">
                 <button type="submit" class="btn">Anmelden</button>
                 <button type="button" onclick="forgotPw()" class="w-full text-xs text-gray-500 hover:underline">Passwort vergessen?</button>
             </form>
-            <form id="registerForm" onsubmit="doRegister(event)" class="hidden space-y-3">
+            <form id="registerForm" onsubmit="doRegister(event)" class="hidden space-y-3" novalidate>
                 <input type="text" id="rgName" required maxlength="80" placeholder="Vor- und Nachname" class="inp">
                 <input type="tel" id="rgPhone" required maxlength="30" placeholder="Telefonnummer" class="inp">
                 <input type="email" id="rgEmail" required maxlength="120" placeholder="E-Mail" class="inp">
                 <input type="password" id="rgPass" required minlength="8" placeholder="Passwort (mind. 8 Zeichen)" class="inp">
                 <label class="flex items-start gap-2 text-xs text-gray-500">
-                    <input type="checkbox" required class="mt-0.5 accent-emerald-500">
+                    <input type="checkbox" id="rgConsent" required class="mt-0.5 accent-emerald-500">
                     <span>Ich habe die <a href="datenschutz.html" target="_blank" class="text-emerald-600 underline">Datenschutzerklärung</a> gelesen und stimme zu.</span>
                 </label>
                 <button type="submit" class="btn">Konto erstellen</button>
@@ -97,8 +97,50 @@
             document.getElementById('authMsg').textContent = '';
         }
 
+        // Mark a field red + show message; returns false so callers can "return fail(...)"
+        function fail(fieldId, text) {
+            document.querySelectorAll('.inp-err').forEach(el => el.classList.remove('inp-err'));
+            const f = fieldId && document.getElementById(fieldId);
+            if (f) { f.classList.add('inp-err'); f.focus(); }
+            msg('authMsg', text);
+            return false;
+        }
+
+        // Remove red border as soon as the user fixes the field
+        document.addEventListener('input', e => {
+            if (e.target.classList.contains('inp-err')) e.target.classList.remove('inp-err');
+        });
+
+        const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+        function validateRegister() {
+            const name = document.getElementById('rgName').value.trim();
+            const phone = document.getElementById('rgPhone').value.trim();
+            const email = document.getElementById('rgEmail').value.trim();
+            const pass = document.getElementById('rgPass').value;
+            if (name.length < 2) return fail('rgName', 'Bitte geben Sie Ihren Vor- und Nachnamen ein.');
+            if (!/^[+\d][\d\s\/()-]{5,}$/.test(phone)) return fail('rgPhone', 'Bitte geben Sie eine gültige Telefonnummer ein.');
+            if (!EMAIL_RE.test(email)) return fail('rgEmail', 'Bitte geben Sie eine gültige E-Mail-Adresse ein.');
+            if (pass.length < 8) return fail('rgPass', 'Das Passwort muss mindestens 8 Zeichen haben.');
+            if (!document.getElementById('rgConsent').checked) return fail(null, 'Bitte stimmen Sie der Datenschutzerklärung zu.');
+            return true;
+        }
+
+        // Translate Supabase errors into clear German messages
+        function authError(m) {
+            m = String(m || '');
+            if (/already registered|already exists/i.test(m)) return 'Für diese E-Mail-Adresse gibt es bereits ein Konto. Bitte melden Sie sich an.';
+            if (/signups? not allowed/i.test(m)) return 'Die Registrierung ist im Moment nicht möglich. Bitte versuchen Sie es später erneut.';
+            if (/rate limit|too many/i.test(m)) return 'Zu viele Versuche. Bitte warten Sie einige Minuten.';
+            if (/password/i.test(m)) return 'Das Passwort ist zu schwach. Bitte wählen Sie ein längeres Passwort.';
+            if (/invalid.*email|email.*invalid/i.test(m)) return 'Diese E-Mail-Adresse ist ungültig.';
+            return 'Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.';
+        }
+
         async function doLogin(e) {
             e.preventDefault();
+            if (!EMAIL_RE.test(document.getElementById('lgEmail').value.trim())) return fail('lgEmail', 'Bitte geben Sie eine gültige E-Mail-Adresse ein.');
+            if (!document.getElementById('lgPass').value) return fail('lgPass', 'Bitte geben Sie Ihr Passwort ein.');
             const creds = { email: document.getElementById('lgEmail').value.trim() };
             creds['pass' + 'word'] = document.getElementById('lgPass').value;
             const { error } = await supa.auth.signInWithPassword(creds);
@@ -107,11 +149,12 @@
 
         async function doRegister(e) {
             e.preventDefault();
+            if (!validateRegister()) return;
             const opts = { email: document.getElementById('rgEmail').value.trim(),
                 options: { emailRedirectTo: PAGE, data: { full_name: document.getElementById('rgName').value.trim(), phone: document.getElementById('rgPhone').value.trim() } } };
             opts['pass' + 'word'] = document.getElementById('rgPass').value;
             const { error } = await supa.auth.signUp(opts);
-            if (error) { msg('authMsg', 'Fehler: ' + error.message); return; }
+            if (error) { fail(null, authError(error.message)); return; }
             document.getElementById('registerForm').reset();
             msg('authMsg', 'Fast geschafft! Bitte bestätigen Sie den Link in der E-Mail, die wir Ihnen gesendet haben.', true);
         }

@@ -139,6 +139,12 @@
             const { data } = await supa.auth.getSession();
             const u = data.session && data.session.user;
             if (!u) { show('authCard'); showTab('login'); return; }
+            if (u.app_metadata && u.app_metadata.role) {
+                await supa.auth.signOut();
+                show('authCard'); showTab('login');
+                msg('authMsg', 'Team-Konten bitte über den Team-Login (admin.html) anmelden.');
+                return;
+            }
             document.getElementById('dName').textContent = (u.user_metadata && u.user_metadata.full_name) || u.email;
             document.getElementById('dEmail').textContent = u.email;
             show('dashCard');

@@ -38,6 +38,8 @@
 
     <!-- Supabase Cloud Backend -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
+    <script>emailjs.init("kA74luzGr16VFrRY0");</script>
     <script>
         const SUPABASE_URL = "https://zuuuorscgbtjrrqinbjf.supabase.co";
         const SUPABASE_KEY = "sb_publishable_Izpxk6P6UEtm6f3WdTIo8Q_OAb1t8-5";
@@ -139,6 +141,7 @@
                 <i class="fa-solid fa-check"></i>
             </div>
             <h2 class="text-2xl font-serif font-bold text-white mb-2" data-i18n="thankYou">Vielen Dank!</h2>
+            <a href="account.html" class="block mt-3 text-sm font-bold text-emerald-600 underline">Meine Termine ansehen</a>
             <p class="text-xs text-gray-500 mb-6" data-i18n="thankYouSub">Ihre Terminanfrage wurde erfolgreich übermittelt. Sie erhalten in Kürze eine Bestätigung per E-Mail.</p>
             <a href="index.html" class="inline-block px-6 py-2.5 bg-green-100 hover:bg-green-200 text-white text-xs font-bold rounded-xl" data-i18n="backHome">Zurück zur Startseite</a>
         </div>
@@ -328,7 +331,8 @@
                 duration: newBooking.duration,
                 client_name: newBooking.clientName,
                 client_phone: newBooking.clientPhone,
-                client_email: newBooking.clientEmail
+                client_email: newBooking.clientEmail,
+                customer_id: customerId
             }).then(({ error }) => {
                 if (error) {
                     submitBtn.disabled = false;
@@ -356,7 +360,17 @@
         }
 
         let busySlots = [];
+        let customerId = null;
         window.addEventListener('DOMContentLoaded', async () => {
+            const { data: sess } = await supa.auth.getSession();
+            const cu = sess.session && sess.session.user;
+            if (cu && !(cu.app_metadata && cu.app_metadata.role)) {
+                customerId = cu.id;
+                const m = cu.user_metadata || {};
+                document.getElementById('clientName').value = m.full_name || '';
+                document.getElementById('clientPhone').value = m.phone || '';
+                document.getElementById('clientEmail').value = cu.email || '';
+            }
             await cloudLoad();
             storeData = JSON.parse(localStorage.getItem('buntBeautyData')) || storeData;
             try {

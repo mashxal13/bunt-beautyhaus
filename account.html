@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mein Konto | BUNT Beautyhaus</title>
+    <meta name="robots" content="noindex">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>.inp{width:100%;background:#fff;border:1px solid #C2E7CB;border-radius:.75rem;padding:.75rem;font-size:.875rem;color:#000}.inp:focus{outline:none;border-color:#52B771}.btn{width:100%;background:#52B771;color:#fff;font-weight:700;padding:.85rem;border-radius:1rem;font-size:.875rem}.btn:hover{background:#3D9457}</style>
+</head>
+<body class="bg-[#F8FAF8] min-h-screen text-gray-800">
+    <div class="max-w-3xl mx-auto px-5 py-10">
+        <div class="flex justify-between items-center mb-6">
+            <a href="index.html" class="text-sm font-bold text-[#3D9457] hover:underline">← Startseite</a>
+            <a href="booking.html" class="text-sm font-bold text-white bg-[#52B771] hover:bg-[#3D9457] px-4 py-2 rounded-xl">Termin buchen</a>
+        </div>
+
+        <!-- Login / Register -->
+        <div id="authCard" class="hidden max-w-md mx-auto p-8 bg-white border border-green-100 rounded-3xl shadow-sm">
+            <div class="flex border-b border-green-100 mb-6">
+                <button id="tabLogin" onclick="showTab('login')" class="w-1/2 pb-3 font-semibold text-sm border-b-2">Anmelden</button>
+                <button id="tabRegister" onclick="showTab('register')" class="w-1/2 pb-3 font-semibold text-sm border-b-2">Registrieren</button>
+            </div>
+            <form id="loginForm" onsubmit="doLogin(event)" class="space-y-3">
+                <input type="email" id="lgEmail" required placeholder="E-Mail" class="inp">
+                <input type="password" id="lgPass" required placeholder="Passwort" class="inp">
+                <button type="submit" class="btn">Anmelden</button>
+                <button type="button" onclick="forgotPw()" class="w-full text-xs text-gray-500 hover:underline">Passwort vergessen?</button>
+            </form>
+            <form id="registerForm" onsubmit="doRegister(event)" class="hidden space-y-3">
+                <input type="text" id="rgName" required maxlength="80" placeholder="Vor- und Nachname" class="inp">
+                <input type="tel" id="rgPhone" required maxlength="30" placeholder="Telefonnummer" class="inp">
+                <input type="email" id="rgEmail" required maxlength="120" placeholder="E-Mail" class="inp">
+                <input type="password" id="rgPass" required minlength="8" placeholder="Passwort (mind. 8 Zeichen)" class="inp">
+                <label class="flex items-start gap-2 text-xs text-gray-500">
+                    <input type="checkbox" required class="mt-0.5 accent-emerald-500">
+                    <span>Ich habe die <a href="datenschutz.html" target="_blank" class="text-emerald-600 underline">Datenschutzerklärung</a> gelesen und stimme zu.</span>
+                </label>
+                <button type="submit" class="btn">Konto erstellen</button>
+            </form>
+            <p id="authMsg" class="text-xs mt-4 text-center"></p>
+        </div>
+
+        <!-- New password (after reset link) -->
+        <div id="resetCard" class="hidden max-w-md mx-auto p-8 bg-white border border-green-100 rounded-3xl shadow-sm space-y-3">
+            <h2 class="font-bold text-lg text-center">Neues Passwort festlegen</h2>
+            <input type="password" id="newPw" minlength="8" placeholder="Neues Passwort (mind. 8 Zeichen)" class="inp">
+            <button onclick="setNewPw()" class="btn">Speichern</button>
+            <p id="resetMsg" class="text-xs text-center"></p>
+        </div>
+
+        <!-- Dashboard -->
+        <div id="dashCard" class="hidden space-y-6">
+            <div class="p-6 bg-white border border-green-100 rounded-2xl shadow-sm flex justify-between items-center">
+                <div>
+                    <h1 class="text-2xl font-bold" style="font-family:Georgia,serif">Hallo, <span id="dName"></span></h1>
+                    <p id="dEmail" class="text-xs text-gray-500"></p>
+                </div>
+                <button onclick="doLogout()" class="text-xs font-bold text-gray-500 border border-green-200 px-4 py-2 rounded-xl hover:bg-green-50">Abmelden</button>
+            </div>
+
+            <div class="p-6 bg-white border border-green-100 rounded-2xl shadow-sm">
+                <h2 class="font-bold text-[#3D9457] mb-3"><i class="fa-solid fa-calendar-check mr-2"></i>Kommende Termine</h2>
+                <div id="upcoming" class="space-y-3"></div>
+            </div>
+
+            <div class="p-6 bg-white border border-green-100 rounded-2xl shadow-sm">
+                <h2 class="font-bold text-gray-500 mb-3"><i class="fa-solid fa-clock-rotate-left mr-2"></i>Vergangene Termine</h2>
+                <div id="past" class="space-y-3"></div>
+            </div>
+
+            <p class="text-xs text-gray-400 text-center">Termine können bis zum Vortag online storniert werden. Kurzfristige Absagen bitte telefonisch.<br>Konto löschen? Schreiben Sie uns – siehe <a href="impressum.html" class="underline">Impressum</a>.</p>
+        </div>
+
+        <p class="text-xs text-gray-400 mt-8 text-center"><a href="impressum.html" class="hover:underline">Impressum</a> · <a href="datenschutz.html" class="hover:underline">Datenschutz</a></p>
+    </div>
+
+    <script>
+        const SUPABASE_URL = "https://zuuuorscgbtjrrqinbjf.supabase.co";
+        const SUPABASE_KEY = "sb_publishable_Izpxk6P6UEtm6f3WdTIo8Q_OAb1t8-5";
+        const supa = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        const PAGE = location.origin + location.pathname;
+
+        function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+        function fmtDate(d) { const p = String(d || '').split('-'); return p.length === 3 ? p[2] + '.' + p[1] + '.' + p[0] : d; }
+        function show(id) { ['authCard','resetCard','dashCard'].forEach(x => document.getElementById(x).classList.toggle('hidden', x !== id)); }
+        function msg(id, text, ok) { const el = document.getElementById(id); el.textContent = text; el.className = 'text-xs mt-4 text-center ' + (ok ? 'text-emerald-600' : 'text-red-500'); }
+
+        function showTab(t) {
+            const login = t === 'login';
+            document.getElementById('loginForm').classList.toggle('hidden', !login);
+            document.getElementById('registerForm').classList.toggle('hidden', login);
+            document.getElementById('tabLogin').className = 'w-1/2 pb-3 font-semibold text-sm border-b-2 ' + (login ? 'border-emerald-500 text-emerald-600' : 'border-transparent text-gray-400');
+            document.getElementById('tabRegister').className = 'w-1/2 pb-3 font-semibold text-sm border-b-2 ' + (!login ? 'border-emerald-500 text-emerald-600' : 'border-transparent text-gray-400');
+            document.getElementById('authMsg').textContent = '';
+        }
+
+        async function doLogin(e) {
+            e.preventDefault();
+            const creds = { email: document.getElementById('lgEmail').value.trim() };
+            creds['pass' + 'word'] = document.getElementById('lgPass').value;
+            const { error } = await supa.auth.signInWithPassword(creds);
+            if (error) msg('authMsg', /confirm/i.test(error.message) ? 'Bitte bestätigen Sie zuerst Ihre E-Mail-Adresse.' : 'E-Mail oder Passwort falsch.');
+        }
+
+        async function doRegister(e) {
+            e.preventDefault();
+            const opts = { email: document.getElementById('rgEmail').value.trim(),
+                options: { emailRedirectTo: PAGE, data: { full_name: document.getElementById('rgName').value.trim(), phone: document.getElementById('rgPhone').value.trim() } } };
+            opts['pass' + 'word'] = document.getElementById('rgPass').value;
+            const { error } = await supa.auth.signUp(opts);
+            if (error) { msg('authMsg', 'Fehler: ' + error.message); return; }
+            document.getElementById('registerForm').reset();
+            msg('authMsg', 'Fast geschafft! Bitte bestätigen Sie den Link in der E-Mail, die wir Ihnen gesendet haben.', true);
+        }
+
+        async function forgotPw() {
+            const email = document.getElementById('lgEmail').value.trim();
+            if (!email) { msg('authMsg', 'Bitte zuerst Ihre E-Mail-Adresse eingeben.'); return; }
+            await supa.auth.resetPasswordForEmail(email, { redirectTo: PAGE });
+            msg('authMsg', 'Falls ein Konto existiert, haben wir Ihnen einen Link gesendet.', true);
+        }
+
+        async function setNewPw() {
+            const pw = document.getElementById('newPw').value;
+            if (pw.length < 8) { msg('resetMsg', 'Mindestens 8 Zeichen.'); return; }
+            const creds = {}; creds['pass' + 'word'] = pw;
+            const { error } = await supa.auth.updateUser(creds);
+            if (error) { msg('resetMsg', 'Fehler: ' + error.message); return; }
+            history.replaceState(null, '', location.pathname);
+            loadDashboard();
+        }
+
+        async function doLogout() { await supa.auth.signOut(); show('authCard'); showTab('login'); }
+
+        async function loadDashboard() {
+            const { data } = await supa.auth.getSession();
+            const u = data.session && data.session.user;
+            if (!u) { show('authCard'); showTab('login'); return; }
+            document.getElementById('dName').textContent = (u.user_metadata && u.user_metadata.full_name) || u.email;
+            document.getElementById('dEmail').textContent = u.email;
+            show('dashCard');
+
+            const { data: rows, error } = await supa.from('bookings').select('*').eq('customer_id', u.id).order('date').order('time');
+            const up = document.getElementById('upcoming'), past = document.getElementById('past');
+            if (error) { up.innerHTML = '<p class="text-xs text-red-500">Termine konnten nicht geladen werden.</p>'; return; }
+            const today = new Date().toISOString().slice(0, 10);
+            const card = (b, canCancel) => `
+                <div class="p-4 border border-green-100 rounded-xl flex justify-between items-center gap-3">
+                    <div>
+                        <p class="font-bold text-sm">${esc(b.service)}</p>
+                        <p class="text-xs text-gray-500">${esc(fmtDate(b.date))}, ${esc(b.time)} Uhr · bei ${esc(b.employee)}</p>
+                    </div>
+                    ${canCancel ? `<button onclick="cancelBooking(${Number(b.id)})" class="text-xs text-red-500 border border-red-200 px-3 py-1.5 rounded-lg hover:bg-red-50">Stornieren</button>` : ''}
+                </div>`;
+            const upcoming = (rows || []).filter(b => b.date >= today);
+            const done = (rows || []).filter(b => b.date < today).reverse();
+            up.innerHTML = upcoming.length ? upcoming.map(b => card(b, b.date > today)).join('')
+                : '<p class="text-xs text-gray-400">Keine kommenden Termine. <a href="booking.html" class="text-emerald-600 underline">Jetzt buchen</a></p>';
+            past.innerHTML = done.length ? done.map(b => card(b, false)).join('') : '<p class="text-xs text-gray-400">Noch keine vergangenen Termine.</p>';
+        }
+
+        async function cancelBooking(id) {
+            if (!confirm('Diesen Termin wirklich stornieren?')) return;
+            const { error, count } = await supa.from('bookings').delete({ count: 'exact' }).eq('id', id);
+            if (error || !count) { alert('Stornieren nicht möglich. Bitte rufen Sie uns an.'); return; }
+            loadDashboard();
+        }
+
+        supa.auth.onAuthStateChange((event) => {
+            if (event === 'PASSWORD_RECOVERY') { show('resetCard'); return; }
+            if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') setTimeout(loadDashboard, 0);
+        });
+        window.addEventListener('DOMContentLoaded', () => {
+            if (location.hash.includes('type=recovery')) { show('resetCard'); return; }
+            loadDashboard();
+        });
+    </script>
+</body>
+</html>

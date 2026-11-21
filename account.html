@@ -71,10 +71,26 @@
                 <div id="past" class="space-y-3"></div>
             </div>
 
-            <p class="text-xs text-gray-400 text-center">Termine können bis zum Vortag online storniert werden. Kurzfristige Absagen bitte telefonisch.<br>Konto löschen? Schreiben Sie uns – siehe <a href="impressum.html" class="underline">Impressum</a>.</p>
+            <p class="text-xs text-gray-400 text-center">Termine können bis zum Vortag online storniert werden. Kurzfristige Absagen bitte telefonisch.</p>
+            <div class="text-center">
+                <button onclick="deleteAccount()" class="text-xs text-red-500 hover:text-red-600 hover:underline"><i class="fa-solid fa-trash mr-1"></i>Konto löschen</button>
+            </div>
         </div>
 
         <p class="text-xs text-gray-400 mt-8 text-center"><a href="impressum.html" class="hover:underline">Impressum</a> · <a href="datenschutz.html" class="hover:underline">Datenschutz</a></p>
+    </div>
+
+    <!-- Pop-up window -->
+    <div id="popup" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+        <div class="bg-white border border-green-100 rounded-2xl shadow-xl max-w-md w-full p-6 text-center">
+            <div id="popIcon" class="w-14 h-14 mx-auto rounded-full flex items-center justify-center text-2xl mb-3"></div>
+            <h3 id="popTitle" class="font-bold text-lg mb-2"></h3>
+            <p id="popText" class="text-sm text-gray-500 whitespace-pre-line"></p>
+            <div class="flex justify-center gap-2 mt-6">
+                <button id="popCancel" class="hidden px-5 py-2.5 bg-white border border-green-200 hover:bg-green-50 text-gray-600 font-bold text-xs rounded-xl">Abbrechen</button>
+                <button id="popOk" class="px-6 py-2.5 text-white font-bold text-xs rounded-xl"></button>
+            </div>
+        </div>
     </div>
 
     <script>
@@ -155,8 +171,15 @@
             opts['pass' + 'word'] = document.getElementById('rgPass').value;
             const { error } = await supa.auth.signUp(opts);
             if (error) { fail(null, authError(error.message)); return; }
+            const regEmail = opts.email;
             document.getElementById('registerForm').reset();
-            msg('authMsg', 'Fast geschafft! Bitte bestätigen Sie den Link in der E-Mail, die wir Ihnen gesendet haben.', true);
+            await popup({
+                type: 'ok',
+                title: 'Bitte bestätigen Sie Ihre E-Mail',
+                text: 'Wir haben eine E-Mail an ' + regEmail + ' gesendet.\nKlicken Sie auf den Link darin, um Ihr Konto zu aktivieren.\n\nKeine E-Mail? Bitte auch im Spam-Ordner nachsehen.',
+                okText: 'Zur Startseite'
+            });
+            location.href = 'index.html';
         }
 
         async function forgotPw() {
@@ -211,8 +234,46 @@
             past.innerHTML = done.length ? done.map(b => card(b, false)).join('') : '<p class="text-xs text-gray-400">Noch keine vergangenen Termine.</p>';
         }
 
+        // Pop-up: type 'ok' (green) or 'danger' (red); cancelText shows a 2nd button. Resolves true/false.
+        function popup({ type, title, text, okText, cancelText }) {
+            return new Promise(resolve => {
+                const danger = type === 'danger';
+                document.getElementById('popIcon').className = 'w-14 h-14 mx-auto rounded-full flex items-center justify-center text-2xl mb-3 ' + (danger ? 'bg-red-100 text-red-500' : 'bg-emerald-100 text-emerald-600');
+                document.getElementById('popIcon').innerHTML = danger ? '<i class="fa-solid fa-triangle-exclamation"></i>' : '<i class="fa-solid fa-envelope-circle-check"></i>';
+                document.getElementById('popTitle').textContent = title;
+                document.getElementById('popText').textContent = text || '';
+                const ok = document.getElementById('popOk'), cancel = document.getElementById('popCancel');
+                ok.textContent = okText || 'OK';
+                ok.className = 'px-6 py-2.5 text-white font-bold text-xs rounded-xl ' + (danger ? 'bg-red-500 hover:bg-red-600' : 'bg-emerald-500 hover:bg-emerald-600');
+                cancel.classList.toggle('hidden', !cancelText);
+                cancel.textContent = cancelText || '';
+                const close = v => { document.getElementById('popup').classList.add('hidden'); resolve(v); };
+                ok.onclick = () => close(true);
+                cancel.onclick = () => close(false);
+                document.getElementById('popup').classList.remove('hidden');
+            });
+        }
+
+        async function deleteAccount() {
+            const sure = await popup({
+                type: 'danger',
+                title: 'Konto endgültig löschen?',
+                text: 'Ihr Konto und alle kommenden Termine werden gelöscht.\nDas kann nicht rückgängig gemacht werden.',
+                okText: 'Konto löschen', cancelText: 'Abbrechen'
+            });
+            if (!sure) return;
+            const { error } = await supa.rpc('delete_my_account');
+            if (error) {
+                await popup({ type: 'danger', title: 'Löschen fehlgeschlagen', text: 'Bitte versuchen Sie es erneut oder kontaktieren Sie uns.', okText: 'OK' });
+                return;
+            }
+            await supa.auth.signOut();
+            await popup({ type: 'ok', title: 'Konto gelöscht', text: 'Ihr Konto wurde gelöscht. Vielen Dank für Ihren Besuch!', okText: 'Zur Startseite' });
+            location.href = 'index.html';
+        }
+
         async function cancelBooking(id) {
-            if (!confirm('Diesen Termin wirklich stornieren?')) return;
+            if (!await popup({ type: 'danger', title: 'Termin stornieren?', text: 'Der Termin wird gelöscht und die Uhrzeit wieder freigegeben.', okText: 'Stornieren', cancelText: 'Abbrechen' })) return;
             const { error, count } = await supa.from('bookings').delete({ count: 'exact' }).eq('id', id);
             if (error || !count) { alert('Stornieren nicht möglich. Bitte rufen Sie uns an.'); return; }
             loadDashboard();

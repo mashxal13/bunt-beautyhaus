@@ -74,6 +74,16 @@ const clean = Object.assign({}, obj); delete clean.currentUser; delete clean.adm
             return p.length === 3 ? `${p[2]}.${p[1]}.${p[0]}` : d;
         }
     </script>
+
+        <style>
+        @media (max-width: 767px) {
+            #bookingCalendar { padding: .5rem; }
+            #bookingCalendar .fc-toolbar-title { font-size: 1rem; }
+            #bookingCalendar .fc-button { padding: .35rem .65rem; font-size: .75rem; }
+            #bookingCalendar .fc-toolbar { gap: .5rem; }
+            #bookingCalendar .fc-list-event-title, #bookingCalendar .fc-list-event-time { font-size: .8rem; }
+        }
+    </style>
 </head>
 <body class="font-sans bg-white text-gray-800 min-h-screen p-6">
 
@@ -124,7 +134,7 @@ const clean = Object.assign({}, obj); delete clean.currentUser; delete clean.adm
     </div>
 
     <!-- Admin Dashboard -->
-    <div id="adminDashboard" class="hidden max-w-5xl mx-auto space-y-8 my-6">
+    <div id="adminDashboard" class="hidden max-w-5xl mx-auto space-y-6 md:space-y-8 my-4 md:my-6">
         
         <header class="flex justify-between items-center border-b border-green-200 pb-4">
             <div>
@@ -1430,6 +1440,20 @@ const clean = Object.assign({}, obj); delete clean.currentUser; delete clean.adm
         }
 
         let bookingCal = null;
+
+        function isPhone() { return window.innerWidth < 768; }
+
+        // Switch layout when the screen size changes (e.g. phone rotated)
+        function adaptCalendar() {
+            if (!bookingCal) return;
+            const phone = isPhone();
+            bookingCal.setOption('headerToolbar', phone
+                ? { left: 'prev', center: 'title', right: 'next' }
+                : { left: 'prev,next today', center: 'title', right: 'timeGridDay,timeGridWeek,dayGridMonth,listWeek' });
+            bookingCal.setOption('footerToolbar', phone ? { left: 'today', right: 'timeGridDay,listWeek' } : false);
+            const v = bookingCal.view.type;
+            if (phone && (v === 'timeGridWeek' || v === 'dayGridMonth')) bookingCal.changeView('listWeek');
+        }
         const calColors = ['#52B771','#3B82F6','#A855F7','#F59E0B','#EC4899','#14B8A6','#EF4444','#6366F1'];
 
         function renderCalendar(list) {
@@ -1449,8 +1473,14 @@ const clean = Object.assign({}, obj); delete clean.currentUser; delete clean.adm
             if (!bookingCal) {
                 bookingCal = new FullCalendar.Calendar(el, {
                     locale: currentLang === 'ua' ? 'uk' : (currentLang || 'de'),
-                    initialView: window.innerWidth < 768 ? 'listWeek' : 'timeGridWeek',
-                    headerToolbar: { left: 'prev,next today', center: 'title', right: 'timeGridDay,timeGridWeek,dayGridMonth,listWeek' },
+                    initialView: isPhone() ? 'listWeek' : 'timeGridWeek',
+                    headerToolbar: isPhone()
+                        ? { left: 'prev', center: 'title', right: 'next' }
+                        : { left: 'prev,next today', center: 'title', right: 'timeGridDay,timeGridWeek,dayGridMonth,listWeek' },
+                    footerToolbar: isPhone() ? { left: 'today', right: 'timeGridDay,listWeek' } : false,
+                    buttonText: { today: 'Heute', day: 'Tag', week: 'Woche', month: 'Monat', list: 'Liste' },
+                    noEventsContent: 'Keine Termine in diesem Zeitraum',
+                    windowResize: () => adaptCalendar(),
                     slotMinTime: '08:00:00', slotMaxTime: '20:00:00',
                     allDaySlot: false, nowIndicator: true, height: 'auto', firstDay: 1,
                     eventClick: async info => {

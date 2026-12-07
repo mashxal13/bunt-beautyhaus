@@ -374,7 +374,7 @@
             await cloudLoad();
             storeData = JSON.parse(localStorage.getItem('buntBeautyData')) || storeData;
             try {
-                const { data, error } = await supa.from('services').select('*').order('id');
+                const { data, error } = await supa.from('services').select('*').order('sort_order', { nullsFirst: false }).order('id');
                 if (error) throw error;
                 storeData.services = (data || []).map(s => ({
                     id: s.id, title: s.title, price: s.price, duration: s.duration,

@@ -137,6 +137,9 @@ const clean = Object.assign({}, obj); delete clean.currentUser; delete clean.adm
             </button>
         </header>
 
+        <!-- Admin menu -->
+        <nav id="adminMenu" class="sticky top-0 z-40 bg-white/90 backdrop-blur border border-green-200 rounded-2xl p-2 flex flex-wrap gap-2"></nav>
+
         <!-- Change Admin Password -->
         <section id="changePwSection" class="bg-green-50 border border-green-200 rounded-2xl p-6 border-l-4 border-l-rose-500">
             <h2 class="text-xl font-bold mb-1 text-rose-600"><i class="fa-solid fa-lock mr-2"></i> Passwort ändern</h2>
@@ -752,6 +755,7 @@ const clean = Object.assign({}, obj); delete clean.currentUser; delete clean.adm
                     localStorage.setItem('buntBeautyData', JSON.stringify(storeData));
                     updateUI();
                     loadContactFields();
+                    setupAdminMenu();
                 }
 
                 // Fetch bookings from the secure 'bookings' table (admin only)
@@ -935,10 +939,12 @@ const clean = Object.assign({}, obj); delete clean.currentUser; delete clean.adm
                 const cards = groups[key].map(s => `
                     <div class="p-4 bg-white border border-green-200 rounded-xl relative">
                         ${(!isEmp || s.assignedTo === empName) ? `<div class="absolute top-3 right-3 flex gap-3">
+                            ${!isEmp ? `<button onclick="moveService(${s.id}, -1)" class="text-gray-400 hover:text-emerald-500" title="Nach oben"><i class="fa-solid fa-arrow-up"></i></button>
+                            <button onclick="moveService(${s.id}, 1)" class="text-gray-400 hover:text-emerald-500" title="Nach unten"><i class="fa-solid fa-arrow-down"></i></button>` : ''}
                             <button onclick="editService(${s.id})" class="text-sky-500 hover:text-sky-400" title="Bearbeiten"><i class="fa-solid fa-pen"></i></button>
                             <button onclick="removeService(${s.id})" class="text-red-400 hover:text-red-300" title="Löschen"><i class="fa-solid fa-trash"></i></button>
                         </div>` : ''}
-                        <h4 class="font-bold text-gray-800 text-sm pr-14">${esc(s.title)}</h4>
+                        <h4 class="font-bold text-gray-800 text-sm pr-28">${esc(s.title)}</h4>
                         <p class="text-xs text-emerald-500 mt-0.5">${esc(s.price)} • ${[s.price ? esc(s.price) : '', s.duration ? s.duration + ' Min' : '', esc(s.assignedTo)].filter(Boolean).join(' • ')}</p>
                         <p class="text-xs text-gray-500 mt-2">${esc(s.desc)}</p>
                     </div>`).join('');
@@ -1230,11 +1236,11 @@ const clean = Object.assign({}, obj); delete clean.currentUser; delete clean.adm
 
         async function loadServicesFromCloud() {
             try {
-                const { data, error } = await supa.from('services').select('*').order('id');
+                const { data, error } = await supa.from('services').select('*').order('sort_order', { nullsFirst: false }).order('id');
                 if (error) throw error;
                 storeData.services = (data || []).map(s => ({
                     id: s.id, title: s.title, price: s.price, duration: s.duration,
-                    desc: s.description || '', assignedTo: s.assigned_to, category: s.category || ''
+                    desc: s.description || '', assignedTo: s.assigned_to, category: s.category || '', sortOrder: s.sort_order
                 }));
             } catch (e) { console.warn('loadServices failed:', e.message); }
         }
@@ -1262,6 +1268,23 @@ const clean = Object.assign({}, obj); delete clean.currentUser; delete clean.adm
             saveData();
         }
 
+        async function moveService(id, dir) {
+            const all = storeData.services || [];
+            const s = all.find(x => x.id === id);
+            if (!s) return;
+            const key = catParts(s.category).join(' > ');
+            const group = all.filter(x => catParts(x.category).join(' > ') === key);
+            const i = group.indexOf(s), j = i + dir;
+            if (j < 0 || j >= group.length) return;
+            [group[i], group[j]] = [group[j], group[i]];
+            const results = await Promise.all(group.map((x, n) =>
+                supa.from('services').update({ sort_order: n + 1 }).eq('id', x.id)));
+            const failed = results.find(r => r.error);
+            if (failed) alert('Reihenfolge konnte nicht gespeichert werden: ' + failed.error.message);
+            await loadServicesFromCloud();
+            renderDashboard();
+        }
+
         async function addService() {
             const title = document.getElementById('serviceTitle').value.trim();
             const price = document.getElementById('servicePrice').value.trim();
@@ -1272,7 +1295,8 @@ const clean = Object.assign({}, obj); delete clean.currentUser; delete clean.adm
             if (!title) { alert('Bitte einen Titel eingeben.'); return; }
 
             const { error } = await supa.from('services').insert({
-                title, price, duration, description: desc, assigned_to: assignedTo, category
+                title, price, duration, description: desc, assigned_to: assignedTo, category,
+                sort_order: Math.max(0, ...(storeData.services || []).map(s => s.sortOrder || 0)) + 1
             });
             if (error) { alert('Speichern fehlgeschlagen: ' + error.message); return; }
 
@@ -1447,6 +1471,40 @@ const clean = Object.assign({}, obj); delete clean.currentUser; delete clean.adm
 
         async function deleteBookingNoAsk(index) {
             await deleteBooking(index, true);
+        }
+
+        // ---- Admin menu (tabs) ----
+        function secOf(listId) { const el = document.getElementById(listId); return el && el.closest('section'); }
+        const ADMIN_TABS = [
+            { id: 'bookings', label: 'Termine',        icon: 'fa-calendar-check', find: () => [secOf('bookingsList')] },
+            { id: 'services', label: 'Leistungen',     icon: 'fa-concierge-bell', find: () => [secOf('servicesList')] },
+            { id: 'times',    label: 'Urlaub & Slots', icon: 'fa-calendar-xmark', adminOnly: true, find: () => [secOf('blockedPeriodsList'), secOf('extraSlotsList')] },
+            { id: 'website',  label: 'Website',        icon: 'fa-globe',          adminOnly: true, find: () => ['contentEditorSection','aboutEditorSection','photoSettingsSection','contactEditorSection'].map(id => document.getElementById(id)) },
+            { id: 'team',     label: 'Team',           icon: 'fa-users',          adminOnly: true, find: () => [document.getElementById('employeeAdminSection')] },
+            { id: 'account',  label: 'Passwort',       icon: 'fa-lock',           find: () => [document.getElementById('changePwSection')] }
+        ];
+
+        function setupAdminMenu() {
+            const isEmp = (storeData.currentUser || {}).role !== 'admin';
+            const tabs = ADMIN_TABS.filter(t => !(t.adminOnly && isEmp));
+            let cur = localStorage.getItem('buntAdminTab');
+            if (!tabs.some(t => t.id === cur)) cur = 'bookings';
+            document.getElementById('adminMenu').innerHTML = tabs.map(t =>
+                `<button type="button" data-tab="${t.id}" onclick="showAdminTab('${t.id}')"><i class="fa-solid ${t.icon} mr-1"></i>${t.label}</button>`
+            ).join('');
+            showAdminTab(cur);
+        }
+
+        function showAdminTab(id) {
+            localStorage.setItem('buntAdminTab', id);
+            ADMIN_TABS.forEach(t => t.find().forEach(el => { if (el) el.style.display = (t.id === id) ? '' : 'none'; }));
+            document.querySelectorAll('#adminMenu button').forEach(b => {
+                const on = b.dataset.tab === id;
+                b.className = 'px-4 py-2 rounded-xl text-xs font-bold transition-colors ' +
+                    (on ? 'bg-emerald-500 text-white' : 'bg-white text-gray-600 border border-green-200 hover:bg-green-50');
+            });
+            if (id === 'bookings' && typeof bookingCal !== 'undefined' && bookingCal) setTimeout(() => bookingCal.updateSize(), 0);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
         }
 
         let profileEmail = null;

@@ -62,6 +62,24 @@
             </div>
 
             <div class="p-6 bg-white border border-green-100 rounded-2xl shadow-sm">
+                <h2 class="font-bold text-[#3D9457] mb-3"><i class="fa-solid fa-user-pen mr-2"></i>Meine Daten</h2>
+                <form id="profileForm" onsubmit="saveMyData(event)" class="grid grid-cols-1 md:grid-cols-2 gap-3" novalidate>
+                    <div><label class="block text-xs text-gray-500 mb-1">Vor- und Nachname</label>
+                        <input type="text" id="pdName" maxlength="80" class="inp"></div>
+                    <div><label class="block text-xs text-gray-500 mb-1">Telefonnummer</label>
+                        <input type="tel" id="pdPhone" maxlength="30" class="inp"></div>
+                    <div class="md:col-span-2"><label class="block text-xs text-gray-500 mb-1">E-Mail</label>
+                        <input type="email" id="pdEmail" maxlength="120" class="inp"></div>
+                    <div class="md:col-span-2"><label class="block text-xs text-gray-500 mb-1">Neues Passwort (leer lassen = unverändert)</label>
+                        <input type="password" id="pdPass" minlength="8" placeholder="mind. 8 Zeichen" class="inp"></div>
+                    <div class="md:col-span-2 flex items-center gap-3">
+                        <button type="submit" id="pdBtn" class="px-6 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs rounded-xl">Speichern</button>
+                        <span id="pdMsg" class="text-xs"></span>
+                    </div>
+                </form>
+            </div>
+
+            <div class="p-6 bg-white border border-green-100 rounded-2xl shadow-sm">
                 <h2 class="font-bold text-[#3D9457] mb-3"><i class="fa-solid fa-calendar-check mr-2"></i>Kommende Termine</h2>
                 <div id="upcoming" class="space-y-3"></div>
             </div>
@@ -214,6 +232,16 @@
             document.getElementById('dName').textContent = (u.user_metadata && u.user_metadata.full_name) || u.email;
             document.getElementById('dEmail').textContent = u.email;
             show('dashCard');
+            const um = u.user_metadata || {};
+            document.getElementById('pdName').value = um.full_name || '';
+            document.getElementById('pdPhone').value = um.phone || '';
+            document.getElementById('pdEmail').value = u.email || '';
+            document.getElementById('pdPass').value = '';
+            document.getElementById('pdMsg').textContent = '';
+            if (u.new_email) {
+                document.getElementById('pdMsg').textContent = 'Neue E-Mail ' + u.new_email + ' wartet noch auf Bestätigung.';
+                document.getElementById('pdMsg').className = 'text-xs text-amber-600';
+            }
 
             const { data: rows, error } = await supa.from('bookings').select('*').eq('customer_id', u.id).order('date').order('time');
             const up = document.getElementById('upcoming'), past = document.getElementById('past');
@@ -252,6 +280,59 @@
                 cancel.onclick = () => close(false);
                 document.getElementById('popup').classList.remove('hidden');
             });
+        }
+
+        async function saveMyData(e) {
+            e.preventDefault();
+            const name = document.getElementById('pdName').value.trim();
+            const phone = document.getElementById('pdPhone').value.trim();
+            const email = document.getElementById('pdEmail').value.trim();
+            const pass = document.getElementById('pdPass').value;
+            const pm = document.getElementById('pdMsg');
+            const err = (id, t) => {
+                document.querySelectorAll('#profileForm .inp-err').forEach(x => x.classList.remove('inp-err'));
+                if (id) document.getElementById(id).classList.add('inp-err');
+                pm.textContent = t; pm.className = 'text-xs text-red-500'; return;
+            };
+            if (name.length < 2) return err('pdName', 'Bitte Vor- und Nachnamen eingeben.');
+            if (!/^[+\d][\d\s\/()-]{5,}$/.test(phone)) return err('pdPhone', 'Bitte eine gültige Telefonnummer eingeben.');
+            if (!EMAIL_RE.test(email)) return err('pdEmail', 'Bitte eine gültige E-Mail-Adresse eingeben.');
+            if (pass && pass.length < 8) return err('pdPass', 'Das Passwort muss mindestens 8 Zeichen haben.');
+
+            const btn = document.getElementById('pdBtn');
+            btn.disabled = true; btn.textContent = 'Wird gespeichert...';
+            const { data: sess } = await supa.auth.getSession();
+            const u = sess.session.user;
+
+            // 1. Name + phone (account + upcoming appointments)
+            let { error } = await supa.auth.updateUser({ data: { full_name: name, phone } });
+            if (!error) ({ error } = await supa.rpc('update_my_booking_contact', { p_name: name, p_phone: phone }));
+
+            // 2. Password
+            if (!error && pass) {
+                const creds = {}; creds['pass' + 'word'] = pass;
+                ({ error } = await supa.auth.updateUser(creds));
+            }
+
+            // 3. Email (needs confirmation)
+            let emailPending = false;
+            if (!error && email.toLowerCase() !== (u.email || '').toLowerCase()) {
+                ({ error } = await supa.auth.updateUser({ email }, { emailRedirectTo: PAGE }));
+                emailPending = !error;
+            }
+
+            btn.disabled = false; btn.textContent = 'Speichern';
+            if (error) return err(null, authError(error.message));
+
+            document.getElementById('pdPass').value = '';
+            document.getElementById('dName').textContent = name;
+            pm.textContent = 'Gespeichert ✓'; pm.className = 'text-xs text-emerald-600';
+            if (emailPending) {
+                await popup({ type: 'ok', title: 'Bitte bestätigen Sie Ihre neue E-Mail',
+                    text: 'Wir haben einen Bestätigungslink gesendet. Ihre neue E-Mail-Adresse gilt erst, wenn Sie den Link angeklickt haben.\n\nBitte auch im Spam-Ordner nachsehen.',
+                    okText: 'OK' });
+                document.getElementById('pdEmail').value = u.email;
+            }
         }
 
         async function deleteAccount() {
